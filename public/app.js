@@ -54,7 +54,7 @@ let distances = {},
   nearbyTimer
 const tabs = { shopping: 'bag', expenses: 'bill', places: 'pin' }
 const nav = document.querySelector('nav')
-const billPage = setupBills({ $, modal, money, esc, tell, icon, member: () => me })
+const billPage = setupBills({ $, modal, money, esc, tell, icon, member: () => me, mixedPayer })
 nav.innerHTML = Object.entries(tabs)
   .map(
     ([id, path]) =>
@@ -471,6 +471,25 @@ const historyPage = setupReceipts({
   $, modal, money, esc, tell, icon, checkout, tripStore, member: () => me, onDeleted: loadFrequent,
 })
 
+function mixedPayer(ownerPaid, select, input) {
+  select.add(new Option('Both', '3', true, true))
+  const amounts = document.createElement('small')
+  select.previousElementSibling.append(amounts)
+  function update() {
+    const total = Math.round(Number(input.value.replace(',', '.')) * 100)
+    const both = select.value === '3'
+    const valid = total > ownerPaid
+    amounts.hidden = !both
+    const mine = me.id === 1 ? ownerPaid : total - ownerPaid
+    amounts.textContent = valid
+      ? `You ${money(mine)} · ${me.names[2 - me.id] || 'Roommate'} ${money(total - mine)}`
+      : 'Check the total'
+    select.setCustomValidity(both && !valid ? 'Check the total or choose one payer' : '')
+  }
+  select.form.addEventListener('input', update)
+  update()
+}
+
 function checkout({
   receipt, entered, manual = false, payer = receipt?.payer ?? me.id, onSaved, onDelete,
 } = {}) {
@@ -498,7 +517,7 @@ function checkout({
   modal(
     manual ? 'Add receipt' : editableName ? 'Edit receipt' : receipt ? tripStore(receipt) : stores[store][0],
     `<form id="checkout">${picker}${entered != null ? '<p role="status">List changed. Check items.</p>' : ''}<label class="paid">Total (${currency})<input id="total" type="text" pattern="[0-9]{1,5}([.,][0-9]{1,2})?" maxlength="8" required inputmode="decimal" value="${value == null ? '' : (value / 100).toFixed(2)}"></label>
-    <label class="paid">Paid by<select id="tripPayer" required>
+    <label class="paid"><span class="copy">Paid by</span><select id="tripPayer" required>
       ${payer ? '' : '<option value="" disabled selected>Choose</option>'}
       <option value="${me.id}">You</option>
       <option value="${3 - me.id}">${esc(me.names[2 - me.id] || 'Roommate')}</option>
@@ -509,6 +528,7 @@ function checkout({
   )
   if (onDelete) $('deleteReceipt').onclick = onDelete
   if (payer) $('tripPayer').value = payer
+  if (receipt?.ownerPaid != null) mixedPayer(receipt.ownerPaid, $('tripPayer'), $('total'))
   if (manual) {
     $('total').oninput = (e) =>
       e.target.setCustomValidity(Number(e.target.value.replace(',', '.')) > 0 ? '' : 'Enter a total')
@@ -532,7 +552,7 @@ function checkout({
     const data = manual
       ? { tripId, total, store: branch || 'other' }
       : receipt
-        ? { id: receipt.id, total, revision: receipt.revision }
+        ? { id: receipt.id, total, revision: receipt.revision, priorPaid: receipt.ownerPaid }
         : {
             store,
             total,

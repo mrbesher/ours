@@ -30,13 +30,15 @@ CREATE TABLE IF NOT EXISTS receipts (
   purchased INTEGER NOT NULL, products TEXT NOT NULL,
   payer INTEGER NOT NULL DEFAULT 0 CHECK(payer IN (0,1,2)),
   revision INTEGER NOT NULL DEFAULT 0, settlement TEXT REFERENCES receipt_settlements(id),
-  label TEXT NOT NULL DEFAULT '', actor INTEGER NOT NULL DEFAULT 0
+  label TEXT NOT NULL DEFAULT '', actor INTEGER NOT NULL DEFAULT 0,
+  ownerPaid INTEGER CHECK(ownerPaid > 0 AND ownerPaid < total)
 );
 CREATE TABLE IF NOT EXISTS bills (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, total INTEGER NOT NULL,
   ownerShare INTEGER NOT NULL, payer INTEGER NOT NULL, due TEXT NOT NULL,
   settled INTEGER NOT NULL, updated INTEGER NOT NULL,
-  actor INTEGER NOT NULL DEFAULT 0, paidAt INTEGER, settledAt INTEGER
+  actor INTEGER NOT NULL DEFAULT 0, paidAt INTEGER, settledAt INTEGER,
+  ownerPaid INTEGER CHECK(ownerPaid > 0 AND ownerPaid < total)
 );
 CREATE TABLE IF NOT EXISTS device_links (
   code TEXT PRIMARY KEY, session TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL

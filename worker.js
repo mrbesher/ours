@@ -103,7 +103,7 @@ async function receipts(request, db, actor) {
       const { results } = await db
         .prepare(
           `SELECT s.*, count(*) AS trips, sum(r.total) AS total,
-        sum(CASE WHEN r.payer=1 THEN r.total ELSE 0 END) AS ownerPaid
+        sum(COALESCE(r.ownerPaid,CASE WHEN r.payer=1 THEN r.total ELSE 0 END)) AS ownerPaid
         FROM receipt_settlements s JOIN receipts r ON r.settlement=s.id
         WHERE s.settled>0 GROUP BY s.id ORDER BY s.settled DESC`,
         )
@@ -154,15 +154,19 @@ async function receipts(request, db, actor) {
   if (data.label !== undefined && (typeof data.label !== 'string' || data.label.length > 60)) return reject()
   const label = data.label?.trim()
   if (!Number.isSafeInteger(total) || total < 0 || total > 9999999) return reject()
-  if (payer !== undefined && payer !== 1 && payer !== 2) return reject()
+  if (payer !== undefined && payer !== 1 && payer !== 2 && !(id && payer === 3)) return reject()
   if (id) {
     if (!Number.isSafeInteger(revision)) return reject()
     const result = await db
       .prepare(
-        `UPDATE receipts SET total=?,payer=COALESCE(?,payer),label=COALESCE(?,label),actor=?,revision=revision+1
-      WHERE id=? AND settlement IS NULL AND revision=?`,
+        `UPDATE receipts SET total=?1,payer=CASE WHEN ?2 IN (1,2) THEN ?2 ELSE payer END,
+        ownerPaid=CASE WHEN ?2 IN (1,2) THEN NULL ELSE ownerPaid END,
+        label=COALESCE(?3,label),actor=?4,revision=revision+1
+      WHERE id=?5 AND settlement IS NULL AND revision=?6
+        AND (?2 IN (1,2) OR ownerPaid<?1 OR (?2 IS NULL AND ownerPaid IS NULL))
+        AND (ownerPaid IS NULL OR ?2=3 OR ownerPaid=?7)`,
       )
-      .bind(total, payer ?? null, label ?? null, actor, id, revision)
+      .bind(total, payer ?? null, label ?? null, actor, id, revision, data.priorPaid ?? null)
       .run()
     return result.meta.changes ? respond(true) : respond(null, 409)
   }
@@ -226,7 +230,7 @@ async function bills(request, db, actor) {
     return respond(results)
   }
   if (request.method !== 'POST') return reject()
-  const { id, updated, remove, name, total, ownerShare, payer, due, settled } = await request.json()
+  const { id, updated, remove, name, total, ownerShare, payer, due, settled, priorPaid } = await request.json()
   if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id) || !Number.isSafeInteger(updated)) return reject()
   let result
   if (remove === true) {
@@ -242,7 +246,7 @@ async function bills(request, db, actor) {
       !Number.isInteger(ownerShare) ||
       ownerShare < 0 ||
       ownerShare > total ||
-      ![0, 1, 2].includes(payer) ||
+      (![0, 1, 2].includes(payer) && !(updated && payer === 3)) ||
       typeof due !== 'string' ||
       (due && !/^\d{4}-\d\d-\d\d$/.test(due)) ||
       ![0, 1].includes(settled) ||
@@ -263,11 +267,14 @@ async function bills(request, db, actor) {
     result = updated
       ? await db
           .prepare(
-            `UPDATE bills SET name=?1,total=?2,ownerShare=?3,payer=?4,due=?5,settled=?6,updated=?7,actor=?8,
-             paidAt=CASE WHEN ?4=0 THEN NULL WHEN payer=?4 THEN COALESCE(paidAt,?7) ELSE ?7 END,
-             settledAt=CASE WHEN ?6=1 THEN CASE WHEN payer=?4 THEN COALESCE(settledAt,?7) ELSE ?7 END END WHERE id=?9 AND updated=?10`,
+            `UPDATE bills SET name=?1,total=?2,ownerShare=?3,
+             payer=CASE WHEN ?4=3 THEN payer ELSE ?4 END,ownerPaid=CASE WHEN ?4=3 THEN ownerPaid END,due=?5,settled=?6,updated=?7,actor=?8,
+             paidAt=CASE WHEN ?4=0 THEN NULL WHEN payer=?4 OR ?4=3 THEN COALESCE(paidAt,?7) ELSE ?7 END,
+             settledAt=CASE WHEN ?6=1 THEN CASE WHEN payer=?4 OR ?4=3 THEN COALESCE(settledAt,?7) ELSE ?7 END END
+             WHERE id=?9 AND updated=?10 AND (?4<>3 OR ownerPaid<?2)
+             AND (ownerPaid IS NULL OR ?4=3 OR ownerPaid=?11)`,
           )
-          .bind(...values, updated)
+          .bind(...values, updated, priorPaid ?? null)
           .run()
       : await db
           .prepare(

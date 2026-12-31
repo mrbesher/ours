@@ -4,11 +4,19 @@ export function setupReceipts({ $, modal, money, esc, tell, icon, checkout, trip
   const name = (id) => (id === member().id ? 'You' : esc(member().names[id - 1] || 'Roommate'))
   const date = (time) => new Date(time).toLocaleDateString('en-GB', { timeZone })
   const count = (n) => n + (n === 1 ? ' receipt' : ' receipts')
+  function payment(r) {
+    if (r.ownerPaid != null) {
+      const mine = member().id === 1 ? r.ownerPaid : r.total - r.ownerPaid
+      return `You paid ${money(mine)} · ${name(3 - member().id)} ${money(r.total - mine)}`
+    }
+    if (!r.payer) return r.settlement ? 'Payer unknown' : 'Choose payer'
+    return 'Paid by ' + (r.payer === member().id ? 'you' : name(r.payer))
+  }
   const title = (r) =>
-    `<span class="copy">${esc(tripStore(r))}<small>${date(r.purchased)} · ${r.payer ? 'Paid by ' + (r.payer === member().id ? 'you' : name(r.payer)) : r.settlement ? 'Payer unknown' : 'Choose payer'}</small></span>${money(r.total)}`
+    `<span class="copy">${esc(tripStore(r))}<small>${date(r.purchased)} · ${payment(r)}</small></span>${money(r.total)}`
   const totals = (rows) => ({
     total: rows.reduce((sum, r) => sum + r.total, 0),
-    ownerPaid: rows.reduce((sum, r) => sum + (r.payer === 1 ? r.total : 0), 0),
+    ownerPaid: rows.reduce((sum, r) => sum + (r.ownerPaid ?? (r.payer === 1 ? r.total : 0)), 0),
     ownerShare: rows[0]?.ownerShare,
   })
 

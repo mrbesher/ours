@@ -1,6 +1,6 @@
 import { currency } from './stores.js'
 
-export function setupBills({ $, modal, money, esc, tell, icon, member }) {
+export function setupBills({ $, modal, money, esc, tell, icon, member, mixedPayer }) {
   let version = 0,
     historyOpen = false
   const mine = (b) => (member().id === 1 ? b.ownerShare : b.total - b.ownerShare)
@@ -8,10 +8,10 @@ export function setupBills({ $, modal, money, esc, tell, icon, member }) {
   function summary(b) {
     if (b.settled) return 'Settled'
     if (!b.payer) return 'Your share ' + money(mine(b))
-    const paid = b.payer === member().id
-    const balance = paid ? b.total - mine(b) : mine(b)
+    const paid = b.ownerPaid ?? (b.payer === 1 ? b.total : 0)
+    const balance = (paid - b.ownerShare) * (member().id === 1 ? 1 : -1)
     if (!balance) return 'Paid'
-    return (paid ? friend() + ' owes you ' : 'You owe ' + friend() + ' ') + money(balance)
+    return (balance > 0 ? friend() + ' owes you ' : 'You owe ' + friend() + ' ') + money(Math.abs(balance))
   }
   async function refresh() {
     const current = ++version
@@ -65,7 +65,7 @@ export function setupBills({ $, modal, money, esc, tell, icon, member }) {
    <input id="part" type="text" inputmode="decimal" required pattern="[0-9]{1,6}([.,][0-9]{1,2})?" maxlength="9" value="${equal ? 50 : (mine(b) / 100).toFixed(2)}"></div>
    </div>
    <label class="paid">Due date<input type="date" id="due" value="${b?.due || ''}"></label>
-   <label class="paid">Paid by<select id="payer"><option value="0">Unpaid</option><option value="${me}">You</option><option value="${3 - me}">${esc(other)}</option></select></label>
+   <label class="paid"><span class="copy">Paid by</span><select id="payer"><option value="0">Unpaid</option><option value="${me}">You</option><option value="${3 - me}">${esc(other)}</option></select></label>
    <button class="solid">Save</button>
    ${b ? `<button type="button" id="settle" class="other">${b.settled ? 'Reopen' : 'Mark settled'}</button><button type="button" id="deleteBill" class="danger">Delete bill</button>` : ''}
    </form>`,
@@ -126,6 +126,7 @@ export function setupBills({ $, modal, money, esc, tell, icon, member }) {
       preview()
     }
     preview()
+    if (b?.ownerPaid != null) mixedPayer(b.ownerPaid, payer, $('billTotal'))
     async function save(remove = false, settled = b?.settled || 0) {
       if (form.inert || (!remove && !form.reportValidity())) return
       if (!remove && settled && !Number(payer.value)) {
@@ -147,6 +148,7 @@ export function setupBills({ $, modal, money, esc, tell, icon, member }) {
         ownerShare: me === 1 ? share() : total() - share(),
         due: $('due').value,
         payer: Number(payer.value),
+        priorPaid: b?.ownerPaid,
         settled,
       }
       form.inert = true
