@@ -1,0 +1,19 @@
+{
+  "name": "ours",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "esbuild scripts/scanner.js --bundle --format=esm --minify --outfile=public/scanner.js && cp node_modules/@zxing/library/LICENSE public/zxing-license.txt && esbuild node_modules/@simplewebauthn/browser/esm/index.js --bundle --format=esm --minify --outfile=public/passkeys.js && esbuild node_modules/qrcode/lib/browser.js --bundle --format=esm --minify --outfile=public/qr.js && cp node_modules/leaflet/dist/leaflet.js node_modules/leaflet/dist/leaflet.css public/ && cp node_modules/leaflet/LICENSE public/leaflet-license.txt",
+    "recover": "node scripts/recover.mjs"
+  },
+  "dependencies": {
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
+    "@zxing/library": "0.21.3"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "leaflet": "1.9.4",
+    "qrcode": "^1.5.4"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "ours",
+  "main": "worker.js",
+  "build": { "command": "npm run build" },
+  "dev": { "port": 8898 },
+  "compatibility_date": "2026-09-01",
+  "ratelimits": [{ "name": "LOGIN_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }],
+  "assets": { "directory": "./public" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "ours", "database_id": "00000000-0000-0000-0000-000000000000" }
+  ]
+}

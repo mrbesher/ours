@@ -1,0 +1,13 @@
+.data/
+.codex-attachments/
+.dev.vars
+.wrangler/
+node_modules/
+.env*
+public/passkeys.js
+public/qr.js
+public/leaflet.js
+public/leaflet.css
+public/leaflet-license.txt
+public/scanner.js
+public/zxing-license.txt

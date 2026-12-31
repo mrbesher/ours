@@ -1,0 +1,7 @@
+CREATE TABLE receipt_settlements (
+  id TEXT PRIMARY KEY, settled INTEGER NOT NULL, ownerShare INTEGER
+);
+ALTER TABLE receipts ADD COLUMN payer INTEGER NOT NULL DEFAULT 0 CHECK(payer IN (0,1,2));
+ALTER TABLE receipts ADD COLUMN revision INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE receipts ADD COLUMN settlement TEXT REFERENCES receipt_settlements(id);
+ALTER TABLE receipts ADD COLUMN label TEXT NOT NULL DEFAULT '';
